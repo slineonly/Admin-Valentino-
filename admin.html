@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valentino Crew | Panel Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { background-color: #0f172a; font-family: sans-serif; color: #f1f5f9; }
+        .admin-header { background: #e60000; border-bottom: 4px solid #facc15; }
+        .card-dark { background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
+        .tab-btn { padding: 10px 20px; font-weight: bold; border-radius: 20px; cursor: pointer; transition: 0.3s; background: #334155; }
+        .tab-btn.active { background: #e60000; color: white; box-shadow: 0 0 10px rgba(230,0,0,0.5); }
+        .section-panel { display: none; }
+        .section-panel.active { display: block; }
+    </style>
+</head>
+<body class="pb-10">
+
+    <div class="admin-header p-6 shadow-xl flex justify-between items-center">
+        <div>
+            <h1 class="text-2xl font-black italic tracking-wide text-white">VALENTINO ADMIN</h1>
+            <p class="text-xs text-yellow-300 font-bold uppercase tracking-widest mt-1">Gestion de la plateforme</p>
+        </div>
+        <div class="bg-slate-900 px-4 py-2 rounded-full border border-yellow-400 text-xs font-bold text-yellow-400">
+            <i class="fas fa-lock mr-1"></i> Mode Sécurisé
+        </div>
+    </div>
+
+    <div class="flex gap-3 justify-center my-6 px-4 flex-wrap">
+        <button class="tab-btn active" onclick="switchTab('tab-recharges', this)"><i class="fas fa-arrow-down mr-2 text-green-400"></i>Dépôts</button>
+        <button class="tab-btn" onclick="switchTab('tab-withdrawals', this)"><i class="fas fa-arrow-up mr-2 text-red-400"></i>Retraits</button>
+        <button class="tab-btn" onclick="switchTab('tab-users', this)"><i class="fas fa-users mr-2 text-blue-400"></i>Membres</button>
+    </div>
+
+    <div class="max-w-4xl mx-auto px-4">
+
+        <div id="tab-recharges" class="section-panel active">
+            <h2 class="text-lg font-black uppercase tracking-wider text-yellow-400 mb-4"><i class="fas fa-circle text-xs mr-2 text-green-500"></i>Demandes de recharges</h2>
+            <div id="recharges-list" class="space-y-4">
+                <p class="text-gray-400 text-sm">Chargement des transactions...</p>
+            </div>
+        </div>
+
+        <div id="tab-withdrawals" class="section-panel">
+            <h2 class="text-lg font-black uppercase tracking-wider text-yellow-400 mb-4"><i class="fas fa-circle text-xs mr-2 text-red-500"></i>Demandes de retraits</h2>
+            <div id="withdrawals-list" class="space-y-4">
+                <p class="text-gray-400 text-sm">Chargement des transactions...</p>
+            </div>
+        </div>
+
+        <div id="tab-users" class="section-panel">
+            <h2 class="text-lg font-black uppercase tracking-wider text-yellow-400 mb-4"><i class="fas fa-users mr-2"></i>Tous les utilisateurs inscrits</h2>
+            <div class="card-dark overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-800 text-xs font-bold uppercase tracking-wider text-gray-400 border-b border-slate-700">
+                                <th class="p-4">Téléphone</th>
+                                <th class="p-4">Solde</th>
+                                <th class="p-4">Droit Retrait</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-table-body" class="text-sm divide-y divide-slate-700">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // CONFIGURATION FIREBASE
+        const firebaseConfig = { databaseURL: "https://firstsolar-e2ba3-default-rtdb.firebaseio.com/" };
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // Gestion des Onglets
+        function switchTab(panelId, btn) {
+            document.querySelectorAll('.section-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(panelId).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        // --- 1. CHARGEMENT ET SYNC DES RECHARGES (DÉPÔTS) ---
+        db.ref('admin/recharges').on('value', (snapshot) => {
+            const container = document.getElementById('recharges-list');
+            container.innerHTML = '';
+            
+            if (!snapshot.exists()) {
+                container.innerHTML = '<p class="text-gray-500 text-sm bg-slate-900 p-4 rounded-lg text-center">Aucune recharge enregistrée.</p>';
+                return;
+            }
+
+            snapshot.forEach((child) => {
+                const key = child.key;
+                const data = child.val();
+
+                if (data.status === "En attente") {
+                    container.innerHTML += `
+                    <div class="card-dark p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-green-900 text-green-400 font-bold text-[10px] px-2 py-0.5 rounded uppercase tracking-wider">${data.reseau}</span>
+                                <span class="text-slate-400 text-xs">${new Date(data.date).toLocaleString('fr-FR')}</span>
+                            </div>
+                            <p class="text-base font-black text-white">${parseFloat(data.montant).toFixed(2)} FC</p>
+                            <p class="text-xs text-gray-300 mt-1">Expéditeur : <strong class="text-yellow-400">${data.expediteur}</strong></p>
+                            <p class="text-[11px] text-gray-400 font-mono mt-1">ID Trans : ${data.transaction_id}</p>
+                        </div>
+                        <div class="flex gap-2 w-full md:w-auto">
+                            <button onclick="approveRecharge('${key}', '${data.userId}', ${data.montant})" class="bg-green-600 hover:bg-green-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg flex-1 md:flex-none uppercase tracking-wider"><i class="fas fa-check mr-1"></i> Valider</button>
+                            <button onclick="rejectAction('admin/recharges/${key}')" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg flex-1 md:flex-none uppercase tracking-wider"><i class="fas fa-times mr-1"></i> Refuser</button>
+                        </div>
+                    </div>`;
+                }
+            });
+
+            if(container.innerHTML === '') {
+                container.innerHTML = '<p class="text-gray-500 text-sm bg-slate-900 p-4 rounded-lg text-center">Aucun dépôt en attente de traitement.</p>';
+            }
+        });
+
+        // Approuver une recharge
+        async function approveRecharge(key, clientUid, amount) {
+            try {
+                const userRef = db.ref('users/' + clientUid);
+                const snap = await userRef.once('value');
+                if(snap.exists()){
+                    const currentBalance = parseFloat(snap.val().balance || 0);
+                    // Mettre à jour le solde de l'utilisateur
+                    await userRef.update({ balance: currentBalance + parseFloat(amount) });
+                    // Mettre le statut de la demande à Complété
+                    await db.ref('admin/recharges/' + key).update({ status: "Complété" });
+                    alert("Dépôt validé ! Le compte du client a été crédité.");
+                }
+            } catch (e) {
+                alert("Erreur lors de la validation.");
+            }
+        }
+
+        // --- 2. CHARGEMENT ET SYNC DES RETRAITS ---
+        db.ref('admin/withdrawals').on('value', (snapshot) => {
+            const container = document.getElementById('withdrawals-list');
+            container.innerHTML = '';
+
+            if (!snapshot.exists()) {
+                container.innerHTML = '<p class="text-gray-500 text-sm bg-slate-900 p-4 rounded-lg text-center">Aucun retrait enregistré.</p>';
+                return;
+            }
+
+            snapshot.forEach((child) => {
+                const key = child.key;
+                const data = child.val();
+
+                if (data.status === "En attente") {
+                    const infoBancaire = data.bankInfo;
+                    container.innerHTML += `
+                    <div class="card-dark p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-l-4 border-red-500">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-red-950 text-red-400 font-bold text-[10px] px-2 py-0.5 rounded uppercase">${infoBancaire.banque || 'Mobile Money'}</span>
+                                <span class="text-slate-400 text-xs">${new Date(data.date).toLocaleString('fr-FR')}</span>
+                            </div>
+                            <p class="text-lg font-black text-white">${parseFloat(data.amount).toFixed(2)} FC</p>
+                            <p class="text-xs text-yellow-300 mt-1 font-bold">Frais déduits (15%) : ${parseFloat(data.fees).toFixed(2)} FC</p>
+                            <p class="text-sm text-green-400 font-black mt-1">Montant Net à envoyer : ${parseFloat(data.netAmount).toFixed(2)} FC</p>
+                            
+                            <div class="bg-slate-900 p-2 rounded mt-3 text-xs text-gray-300 border border-slate-700">
+                                <p><strong>Numéro destinataire :</strong> <span class="text-white font-mono font-bold text-sm bg-slate-800 px-1 rounded">${infoBancaire.numero || 'Non fourni'}</span></p>
+                                <p class="mt-1"><strong>Titulaire de la ligne :</strong> ${infoBancaire.titulaire || 'Non fourni'}</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-2 w-full md:w-auto self-end md:self-center">
+                            <button onclick="approveWithdrawal('${key}')" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-4 py-3 rounded-lg flex-1 md:flex-none uppercase tracking-wider"><i class="fas fa-check mr-1"></i> Payé / Complété</button>
+                        </div>
+                    </div>`;
+                }
+            });
+
+            if(container.innerHTML === '') {
+                container.innerHTML = '<p class="text-gray-500 text-sm bg-slate-900 p-4 rounded-lg text-center">Aucun retrait en attente de traitement.</p>';
+            }
+        });
+
+        // Confirmer un retrait effectué
+        async function approveWithdrawal(key) {
+            if(confirm("Confirmez-vous avoir envoyé l'argent au client par Mobile Money ?")) {
+                await db.ref('admin/withdrawals/' + key).update({ status: "Complété" });
+                alert("Retrait marqué comme complété !");
+            }
+        }
+
+        // Réfuser un dépôt ou retrait sans action sur le solde
+        async function rejectAction(dbPath) {
+            if(confirm("Voulez-vous rejeter/supprimer cette demande ?")) {
+                await db.ref(dbPath).update({ status: "Refusé" });
+                alert("Demande rejetée.");
+            }
+        }
+
+        // --- 3. CHARGEMENT ET SYNC DE LA TABLE DES MEMBRES ---
+        db.ref('users').on('value', (snapshot) => {
+            const tbody = document.getElementById('users-table-body');
+            tbody.innerHTML = '';
+
+            if (snapshot.exists()) {
+                snapshot.forEach((child) => {
+                    const uData = child.val();
+                    const statusRetrait = uData.canWithdraw ? 
+                        '<span class="text-green-400 font-bold bg-green-950 px-2 py-0.5 rounded text-xs">Oui</span>' : 
+                        '<span class="text-red-400 font-bold bg-red-950 px-2 py-0.5 rounded text-xs">Aucun pack</span>';
+
+                    tbody.innerHTML += `
+                    <tr class="hover:bg-slate-800 transition">
+                        <td class="p-4 font-mono font-bold text-yellow-400">${uData.phone || 'Inconnu'}</td>
+                        <td class="p-4 font-black">${parseFloat(uData.balance || 0).toFixed(2)} FC</td>
+                        <td class="p-4">${statusRetrait}</td>
+                    </tr>`;
+                });
+            } else {
+                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-gray-500">Aucun membre enregistré.</td></tr>';
+            }
+        });
+    </script>
+</body>
+</html>
